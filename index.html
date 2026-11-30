@@ -182,7 +182,7 @@ textarea{width:100%; height:calc(var(--u)*90); border:2px solid var(--frame); bo
   <div class="sect">Best score</div>
   <button class="btn grey" id="resetBest" style="width:100%">Reset best score</button>
   <div style="margin-top:18px"><button class="btn" data-close style="width:100%">Done</button></div>
-  <div class="note" style="text-align:center; margin-top:12px; opacity:.7">Version 9</div>
+  <div class="note" style="text-align:center; margin-top:12px; opacity:.7">Version 10</div>
 </div></div>
 
 <div class="modal" id="lbModal"><div class="panel"><h3 id="lbTitle">Leaderboard</h3>
@@ -579,6 +579,7 @@ function undo(){
 }
 
 // ---------- merge celebrations (2^17 and up, bigger every step; never blocks input) ----------
+const BIG = new Set([30, 40, 50, 65]);   // the only full celebrations (text, confetti, fireworks …)
 const SPECIAL = {
   17:'Maximum tile on 4×4. Respect.', 20:'One million! 🎉', 24:'Digits ran out. Exponents now. 🤓',
   30:'≈ 1 billion! 🎉', 32:'A 32-bit computer just fainted 💥', 33:'More than people on Earth 🌍',
@@ -651,6 +652,8 @@ function celebrate(e, el){
   if(meta.fx === false) return;
   const r = el.getBoundingClientRect(), x = r.left + r.width/2, y = r.top + r.height/2;
   const col = colorOf(e)[0], k = e - 17;                 // k: 0 at 2^17, 48 at 2^65
+  // normal merges: only the tile itself (flash + ring around it, a bit bigger each step)
+  if(!BIG.has(e)){ if(e >= 18) ring(x, y, Math.min(120 + k*8, 320), col); return; }
   const top = e >= 64;
   if(e >= 18){ ring(x, y, 160 + k*12, col); if(e >= 26) ring(x, y, 260 + k*10, '#e4c542', 120); if(e >= 40) ring(x, y, 420, '#fff', 240); }
   if(e >= 19){ const b = $('board');
@@ -672,7 +675,7 @@ function celebrate(e, el){
     t.style.setProperty('--c', e >= 25 ? col : '#756e66');
     t.style.animationDuration = top ? '3.5s' : '1.9s';
     restart(t, 'go');
-  } else if(SPECIAL[e]){
+  } else if(false){
     const t = $('fxText'), br = $('board').getBoundingClientRect();
     t.innerHTML = `<span class="small">${SPECIAL[e]}</span>`; t.style.top = (br.top + br.height*.4) + 'px';
     t.style.setProperty('--c', '#756e66'); t.style.animationDuration = '1.9s'; restart(t, 'go');
