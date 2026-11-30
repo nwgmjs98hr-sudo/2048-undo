@@ -56,6 +56,33 @@ body{color:var(--dark); -webkit-font-smoothing:antialiased}
 /* ---------- high tiles: flat like the rest, a few with a fine inner line or soft text glow ---------- */
 .tile{border-radius:calc(var(--u)*3)}
 .tin[data-t="22"]{text-shadow:0 0 .35em rgba(169,212,255,.55)}
+/* 2^25+ decorations: 1 fine gold line, 2 double line, 3/4 two-tone split (3 with line), 5 the end */
+.tin[data-d="1"]{box-shadow:inset 0 0 0 2px #d8b45a}
+.tin[data-d="2"],.tin[data-d="3"],.tin[data-d="5"]{box-shadow:inset 0 0 0 2px #d8b45a,inset 0 0 0 4px var(--tb),inset 0 0 0 5px #d8b45a}
+.tin[data-d="3"],.tin[data-d="4"]{background-image:linear-gradient(135deg,transparent 50%,rgba(0,0,0,.12) 50%)!important}
+.tin[data-d="5"]{text-shadow:0 0 .3em rgba(242,210,122,.8)}
+.tin sup,.chip sup,#goal sup{font-size:.58em; line-height:0; position:relative; top:-.62em; vertical-align:baseline; margin-left:.03em}
+/* ---------- merge celebrations ---------- */
+#fx{position:fixed; inset:0; pointer-events:none; z-index:40}
+#fxText{position:fixed; left:0; right:0; pointer-events:none; z-index:41; text-align:center; font-weight:800;
+  color:#756e66; padding:0 16px; opacity:0}
+#fxText.go{animation:fxText 1.9s cubic-bezier(.2,.9,.3,1) forwards}
+#fxText .big{display:block; font-size:calc(var(--u)*46); line-height:1.05; color:var(--c,#756e66)}
+#fxText .small{display:inline-block; font-size:calc(var(--u)*16); margin-top:6px; padding:4px 10px; border-radius:8px; background:rgba(248,247,239,.88)}
+#fxText .big{text-shadow:0 0 10px rgba(248,247,239,.9)}
+@keyframes fxText{0%{opacity:0; transform:scale(.4) translateY(20px)} 12%{opacity:1; transform:scale(1.08)} 22%{transform:scale(1)}
+  80%{opacity:1; transform:translateY(-6px)} 100%{opacity:0; transform:translateY(-30px)}}
+.ring{position:fixed; border-radius:50%; pointer-events:none; z-index:39; border:3px solid var(--c); animation:ring .7s ease-out forwards}
+@keyframes ring{from{transform:translate(-50%,-50%) scale(.2); opacity:.9} to{transform:translate(-50%,-50%) scale(1); opacity:0}}
+#board.shake{animation:shake var(--sd,.4s) ease-in-out}
+@keyframes shake{0%,100%{transform:none} 15%{transform:translate(calc(var(--sa)*-1),calc(var(--sa)*.5)) rotate(calc(var(--sr)*-1))}
+  30%{transform:translate(var(--sa),calc(var(--sa)*-.6)) rotate(var(--sr))} 45%{transform:translate(calc(var(--sa)*-.7),calc(var(--sa)*.3))}
+  60%{transform:translate(calc(var(--sa)*.5),0)} 80%{transform:translate(calc(var(--sa)*-.2),0)}}
+#flash{position:fixed; inset:0; pointer-events:none; z-index:38; opacity:0}
+#flash.go{animation:flash .6s ease-out}
+@keyframes flash{0%{opacity:.55} 100%{opacity:0}}
+body.party{animation:party 2.4s linear}
+@keyframes party{0%,100%{background:var(--bg)} 20%{background:#fde2e4} 40%{background:#e2f0cb} 60%{background:#cde7f0} 80%{background:#e9dff7}}
 .tin[data-t="23"]{box-shadow:inset 0 0 0 2px #d8b45a}
 .tin[data-t="24"]{box-shadow:inset 0 0 0 2px rgba(228,197,66,.6)}
 /* level-up flash when a legendary tile is created */
@@ -112,6 +139,7 @@ textarea{width:100%; height:calc(var(--u)*90); border:2px solid var(--frame); bo
 </head>
 <body>
 <div id="warn">Saving failed. Please export a backup: Menu → Settings → Export</div>
+<canvas id="fx"></canvas><div id="fxText"></div><div id="flash"></div>
 <div id="app">
   <div id="top">
     <div id="logo">2048</div>
@@ -143,6 +171,7 @@ textarea{width:100%; height:calc(var(--u)*90); border:2px solid var(--frame); bo
   <div class="sect">Board size</div><div class="seg" id="sizeSeg"></div>
   <div class="note">Every size keeps its own game, best score and leaderboard.</div>
   <div class="sect">Animation speed</div><div class="seg" id="speedSeg"></div>
+  <div class="sect">Celebrations</div><div class="seg" id="fxSeg"></div>
   <div class="sect">Backup</div>
   <div class="row"><button class="btn grey" id="expBtn" style="flex:1">Export</button><button class="btn grey" id="impBtn" style="flex:1">Import</button></div>
   <div id="bkArea" style="display:none; margin-top:10px">
@@ -225,17 +254,65 @@ const HIGH = {17:['#2b5d8a','#ffffff'],   // 131072  ocean blue
   22:['#1c2a48','#a9d4ff'],               // 4194304 midnight, ice digits
   23:['#f4efe6','#b8892a'],               // 8388608 ivory, gold line + digits
   24:['#151515','#e4c542']};              // 16777216+ black, logo-yellow digits
-function colorOf(e){ const c = COLORS[e]; if(c) return [c[0], c[1]||'#fff']; return HIGH[Math.min(e, 24)]; }
+// 2^25 … 2^65: calm steps through the colour wheel, deeper / mid / pale in turn, with growing details
+const TOP = {
+  25:['#325d7b','#bdc7fa',1],
+  26:['#c55978','#ffffff',0],
+  27:['#c1e2c1','#1e641e',0],
+  28:['#452f7b','#e8bdfa',0],
+  29:['#ae7d39','#ffffff',0],
+  30:['#bfe3de','#1c645b',1],
+  31:['#7a2c6d','#fabdd6',0],
+  32:['#68992f','#ffffff',0],
+  33:['#bec8e4','#192c63',0],
+  34:['#7a2c28','#fad9bd',0],
+  35:['#2c9b50','#ffffff',1],
+  36:['#d6bde5','#461762',0],
+  37:['#797225','#e5fabd',0],
+  38:['#2f99b7','#ffffff',0],
+  39:['#e6bcd1','#61153b',0],
+  40:['#347822','#bdfaca',2],
+  41:['#564ad4','#ffffff',0],
+  42:['#e8ccba','#603013',0],
+  43:['#1f775a','#bdf4fa',0],
+  44:['#d147d7','#ffffff',0],
+  45:['#dde9b9','#4c5f11',2],
+  46:['#1d4576','#bdbffa',0],
+  47:['#da445c','#ffffff',0],
+  48:['#b8eabe','#0f5e19',0],
+  49:['#401a75','#f0bdfa',0],
+  50:['#b18926','#ffffff',3],
+  51:['#b7ebeb','#0d5d5d',4],
+  52:['#741758','#fabdce',4],
+  53:['#519921','#ffffff',4],
+  54:['#b6bced','#0b155c',4],
+  55:['#722515','#fae1bd',3],
+  56:['#219957','#ffffff',4],
+  57:['#e0b4ee','#470a5a',4],
+  58:['#6c7113','#defabd',4],
+  59:['#2c96cc','#ffffff',4],
+  60:['#efb3c9','#590826',3],
+  61:['#186f10','#bdfad1',4],
+  62:['#5b35e9','#ffffff',4],
+  63:['#f0d1b2','#572f06',4],
+  64:['#f6f1e7','#1f1d1a',2],
+  65:['#0b0b0b','#ffffff',5]};
+function colorOf(e){ const c = COLORS[e]; if(c) return [c[0], c[1]||'#fff'];
+  if(HIGH[e]) return HIGH[e]; const t = TOP[Math.min(e, 65)]; return [t[0], t[1]]; }
 const val = e => Math.pow(2, e);
-const fmt = n => String(n);
+const label = e => e >= 24 ? `2<sup>${e}</sup>` : String(val(e));
+const fmt = n => n < 1e10 ? String(n) : n.toExponential(2).replace('e+', 'e');
+const maxE = n => n*n + 1;     // biggest tile that fits on an n×n board
 
 // ---------- state ----------
 let N, game, grid, tileEls = new Map(), nextId = 1;
 let pending = null, busy = false;
 
 function emptyCells(){ return new Array(N*N).fill(0); }
-const enc = cells => cells.map(e => e.toString(36)).join('');
-const dec = s => s.split('').map(ch => parseInt(ch, 36));
+// one character per cell; the first 36 match the old base-36 saves, the rest reach 2^65
+const ALPH = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_.~';
+const enc = cells => cells.map(e => ALPH[e]).join('');
+const dec = s => s.split('').map(ch => Math.max(0, ALPH.indexOf(ch)));
 
 const CH = 500;                         // history entries per IndexedDB chunk
 let histReady = false, histBase = 0, histDirty = Infinity, histChunks = 0, histClear = false, migrated = null;
@@ -316,6 +393,7 @@ function geometry(){
 }
 const pos = (r, c) => [G.g + c*(G.c+G.g), G.g + r*(G.c+G.g)];
 function fontFor(e){
+  if(e >= 24) return 0.42 * G.c;
   const d = String(val(e)).length;
   const f = d<=2 ? 0.5 : d===3 ? 0.42 : d===4 ? 0.33 : 1.35/d;
   return f * G.c;
@@ -346,8 +424,10 @@ function styleTile(el, e){
   inn.style.fontSize = fontFor(e) + 'px';
   const [bg, fg] = colorOf(e);
   inn.style.background = bg; inn.style.color = fg;
-  if(e >= 22) inn.dataset.t = Math.min(e, 24); else delete inn.dataset.t;
-  inn.textContent = val(e);
+  if(e >= 22 && e <= 24) inn.dataset.t = e; else delete inn.dataset.t;
+  const d = TOP[e] ? TOP[e][2] : 0;
+  if(d){ inn.dataset.d = d; inn.style.setProperty('--tb', bg); } else delete inn.dataset.d;
+  inn.innerHTML = label(e);
 }
 function placeEl(el, r, c){ const [x,y] = pos(r,c); el.style.transform = `translate3d(${x}px,${y}px,0)`; }
 
@@ -376,8 +456,10 @@ function setVal(el, n){
 function hud(){
   setVal($('score'), game.score);
   setVal($('best'), meta.best[N]);
-  const goal = Math.max(2048, val(meta.record[N]) * 2);
-  $('goal').textContent = `Your next goal is to get to the ${goal} tile!`;
+  const goalE = Math.max(11, meta.record[N] + 1);
+  $('goal').innerHTML = meta.record[N] >= maxE(N)
+    ? 'You reached the biggest possible tile! 👑'
+    : `Your next goal is to get to the ${label(goalE)} tile!`;
   const canUndo = histReady && game.hist.length > 0;
   $('undoBtn').disabled = !canUndo;
   $('overUndo').disabled = !canUndo;
@@ -422,7 +504,7 @@ function finishPending(interrupt){
   if(!pending) return;
   clearTimeout(pending.timer);
   const p = pending; pending = null;
-  for(const t of p.merged){ const el = tileEls.get(t.id); if(el){ el.style.zIndex = ''; animateOnce(el, 'merged'); if(t.e >= 17) animateOnce(el, 'lvl'); } }
+  for(const t of p.merged){ const el = tileEls.get(t.id); if(el){ el.style.zIndex = ''; animateOnce(el, 'merged'); if(t.e >= 17){ animateOnce(el, 'lvl'); celebrate(t.e, el); } } }
   if(p.spawn) animateOnce(makeTile(p.spawn, ''), 'new');
   if(interrupt) snap();
   if(game.over) hud();
@@ -495,6 +577,107 @@ function undo(){
   saveGame(); scheduleSave(); renderAll(false); hud();
 }
 
+// ---------- merge celebrations (2^17 and up, bigger every step; never blocks input) ----------
+const SPECIAL = {
+  17:'Maximum tile on 4×4. Respect.', 20:'One million! 🎉', 24:'Digits ran out. Exponents now. 🤓',
+  30:'≈ 1 billion! 🎉', 32:'A 32-bit computer just fainted 💥', 33:'More than people on Earth 🌍',
+  40:'≈ 1 trillion! 🎉', 42:'The answer to everything 🌌', 50:'≈ 1 quadrillion 🤯',
+  53:'JavaScript can no longer count this exactly 🤓', 60:'≈ 1 quintillion. Why are you like this 😂',
+  63:'Signed 64-bit integer overflow 💥', 64:'2⁶⁴ – the whole chessboard full of rice 🍚♟️',
+  65:'2⁶⁵. The biggest tile there is. You finished 2048. 👑'};
+const LINES = [
+  [21, ['Big brain move 🧠','Calculator is sweating 🧮','Mom, get the camera! 📸','That\'s a lot of 2s','Smooth. Very smooth. 😎']],
+  [25, ['Your thumb deserves a medal 🏅','Scientists are confused 🔬','The 2s have formed a union ✊','NASA wants your location 🚀','Somewhere a math teacher cried 😭','Undo button: used responsibly™']],
+  [35, ['This number has a fan club 🎺','Your phone is getting warm 🔥','Physicists hate this trick ⚛️','The board needs a bigger board','Even the zeros are impressed']],
+  [45, ['The universe asked you to calm down 🌌','Gravity filed a complaint 🪐','Legend status: confirmed 🏆','Bigger than every grain of sand on Earth 🏖️','The tiles are scared of you now']],
+  [55, ['You are the final boss 👾','Reality.exe has stopped working 💻','Sir, this is a puzzle game 🫠','The Big Bang wants a rematch 💫']]];
+const EMOJI = ['🎉','✨','🔥','🚀','👑','🧠','💥','🦖','🍕','🌈','🪐','💎','🤯','🏆','🎆'];
+let lastLine = '';
+function funnyLine(e){
+  if(SPECIAL[e]) return SPECIAL[e];
+  let pool = LINES[0][1]; for(const [m, l] of LINES) if(e >= m) pool = l;
+  let t; do{ t = pool[Math.floor(Math.random()*pool.length)]; }while(t === lastLine && pool.length > 1);
+  return lastLine = t;
+}
+const cv = $('fx'), cx = cv.getContext('2d'); let parts = [], raf = 0;
+function sizeCanvas(){ const r = devicePixelRatio || 1; cv.width = innerWidth*r; cv.height = innerHeight*r;
+  cv.style.width = innerWidth+'px'; cv.style.height = innerHeight+'px'; cx.setTransform(r,0,0,r,0,0); }
+function addParts(list){ parts.push(...list); if(parts.length > 700) parts = parts.slice(-700); if(!raf){ sizeCanvas(); raf = requestAnimationFrame(tick); } }
+function tick(){
+  cx.clearRect(0, 0, innerWidth, innerHeight);
+  const keep = [];
+  for(const q of parts){
+    q.vy += q.g; q.vx *= q.drag; q.vy *= q.drag; q.x += q.vx; q.y += q.vy; q.life--; q.rot += q.vr;
+    if(q.life <= 0 || q.y > innerHeight + 40) continue;
+    keep.push(q);
+    const a = Math.min(1, q.life / 25);
+    cx.globalAlpha = a;
+    if(q.t === 'c'){ cx.save(); cx.translate(q.x, q.y); cx.rotate(q.rot); cx.fillStyle = q.col;
+      cx.fillRect(-q.s/2, -q.s/4, q.s, q.s/2 * Math.abs(Math.cos(q.rot*2)) + 1); cx.restore(); }
+    else if(q.t === 's'){ cx.fillStyle = q.col; cx.beginPath(); cx.arc(q.x, q.y, q.s, 0, 7); cx.fill(); }
+    else { cx.font = q.s + 'px system-ui'; cx.fillText(q.ch, q.x, q.y); }
+  }
+  cx.globalAlpha = 1; parts = keep;
+  raf = parts.length ? requestAnimationFrame(tick) : 0;
+  if(!raf) cx.clearRect(0, 0, innerWidth, innerHeight);
+}
+const PCOL = ['#e4c542','#e19c66','#80d799','#5fa3e0','#8c7fe0','#d46fb5','#c8202a','#3cc9c0','#fff'];
+const rnd = (a, b) => a + Math.random()*(b - a);
+function confetti(x, y, n, power){
+  const l = []; for(let i = 0; i < n; i++){ const ang = rnd(0, Math.PI*2), sp = rnd(2, 6 + power);
+    l.push({t:'c', x, y, vx:Math.cos(ang)*sp, vy:Math.sin(ang)*sp - rnd(2, 5), g:.18, drag:.985, life:rnd(60, 110),
+      rot:rnd(0, 6), vr:rnd(-.3, .3), s:rnd(6, 10), col:PCOL[i % PCOL.length]}); }
+  addParts(l);
+}
+function firework(x, y, col){
+  const l = []; const n = 46; for(let i = 0; i < n; i++){ const ang = i/n*Math.PI*2, sp = rnd(2.5, 5.5);
+    l.push({t:'s', x, y, vx:Math.cos(ang)*sp, vy:Math.sin(ang)*sp, g:.05, drag:.975, life:rnd(45, 70), rot:0, vr:0,
+      s:rnd(1.6, 2.8), col: Math.random() < .5 ? col : '#fff'}); }
+  addParts(l);
+}
+function emojiRain(n, pool){
+  const l = []; for(let i = 0; i < n; i++) l.push({t:'e', ch:pool[i % pool.length], x:rnd(0, innerWidth-30), y:rnd(-300, -20),
+    vx:rnd(-.5, .5), vy:rnd(2, 5), g:.08, drag:1, life:200, rot:0, vr:0, s:rnd(22, 36)});
+  addParts(l);
+}
+function ring(x, y, size, col, delay){
+  setTimeout(() => { const r = document.createElement('div'); r.className = 'ring';
+    Object.assign(r.style, {left:x+'px', top:y+'px', width:size+'px', height:size+'px'}); r.style.setProperty('--c', col);
+    document.body.appendChild(r); setTimeout(() => r.remove(), 800); }, delay || 0);
+}
+function restart(el, cls){ el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
+function celebrate(e, el){
+  if(meta.fx === false) return;
+  const r = el.getBoundingClientRect(), x = r.left + r.width/2, y = r.top + r.height/2;
+  const col = colorOf(e)[0], k = e - 17;                 // k: 0 at 2^17, 48 at 2^65
+  const top = e >= 64;
+  if(e >= 18){ ring(x, y, 160 + k*12, col); if(e >= 26) ring(x, y, 260 + k*10, '#e4c542', 120); if(e >= 40) ring(x, y, 420, '#fff', 240); }
+  if(e >= 19){ const b = $('board');
+    b.style.setProperty('--sa', Math.min(2 + (e-19)*.6, 14) + 'px');
+    b.style.setProperty('--sr', (e >= 30 ? Math.min((e-29)*.12, 2.2) : 0) + 'deg');
+    b.style.setProperty('--sd', Math.min(.35 + (e-19)*.02, 1) + 's');
+    restart(b, 'shake'); setTimeout(() => b.classList.remove('shake'), 1100); }
+  if(e >= 20) confetti(x, y, Math.min(30 + (e-20)*12, 260), Math.min(k/4, 8));
+  if(e >= 23){ const f = $('flash'); f.style.background = col; restart(f, 'go'); }
+  if(e >= 25){ const n = Math.min(1 + Math.floor((e-25)/5), 6) + (top ? 4 : 0);
+    for(let i = 0; i < n; i++) setTimeout(() => firework(rnd(40, innerWidth-40), rnd(80, innerHeight*.55),
+      PCOL[Math.floor(rnd(0, PCOL.length))]), 150 + i*220); }
+  if(e >= 30) emojiRain(Math.min(10 + (e-30)*2, 60) + (top ? 40 : 0), EMOJI.slice(0, Math.min(3 + Math.floor((e-30)/3), EMOJI.length)));
+  if(e >= 45) restart(document.body, 'party');
+  if(e >= 21){
+    const t = $('fxText'), br = $('board').getBoundingClientRect();
+    t.innerHTML = `<span class="big">${label(e)}${e >= 35 ? '!!' : '!'}</span><span class="small">${funnyLine(e)}</span>`;
+    t.style.top = (br.top + br.height*.33) + 'px';
+    t.style.setProperty('--c', e >= 25 ? col : '#756e66');
+    t.style.animationDuration = top ? '3.5s' : '1.9s';
+    restart(t, 'go');
+  } else if(SPECIAL[e]){
+    const t = $('fxText'), br = $('board').getBoundingClientRect();
+    t.innerHTML = `<span class="small">${SPECIAL[e]}</span>`; t.style.top = (br.top + br.height*.4) + 'px';
+    t.style.setProperty('--c', '#756e66'); t.style.animationDuration = '1.9s'; restart(t, 'go');
+  }
+}
+
 // ---------- leaderboard ----------
 function upsertLb(){
   if(game.score <= 0) return;
@@ -517,7 +700,7 @@ function showLb(){
       const d = x.date ? new Date(x.date).toLocaleDateString('de-CH') : 'Original app';
       const u = x.undos == null ? '' : ` · ${x.undos} undo${x.undos===1?'':'s'}`;
       return `<tr><td class="rk">${i+1}</td><td><div class="sc">${x.score}</div><div class="sub">${d}${u}</div></td>
-        <td class="r"><span class="chip" style="background:${bg};color:${fg}">${val(x.tile)}</span></td></tr>`;
+        <td class="r"><span class="chip" style="background:${bg};color:${fg}">${label(x.tile)}</span></td></tr>`;
     }).join('');
     $('lbBody').innerHTML = `<table class="lb">${rows}</table>`;
   }
@@ -575,6 +758,12 @@ function showSettings(){
     const b = document.createElement('button'); b.textContent = k; b.className = k===meta.speed ? 'on' : '';
     b.onclick = () => { meta.speed = k; saveMeta(); applySpeed(); showSettings(); };
     sp.appendChild(b);
+  }
+  const fs = $('fxSeg'); fs.innerHTML = '';
+  for(const [k, v] of [['On', true], ['Off', false]]){
+    const b = document.createElement('button'); b.textContent = k; b.className = (meta.fx !== false) === v ? 'on' : '';
+    b.onclick = () => { meta.fx = v; saveMeta(); showSettings(); };
+    fs.appendChild(b);
   }
   $('bkArea').style.display = 'none';
   openModal('setModal');
@@ -667,7 +856,7 @@ if('serviceWorker' in navigator && location.protocol === 'https:'){
 }
 
 // test hook
-window.__g = {move, undo, newGame, switchSize, get state(){ return {N, cells:cellsFromGrid(), score:game.score, hist:game.hist.length, over:game.over, ready:histReady}; },
+window.__g = {celebrate:(e) => { const el = [...tileEls.values()][0]; celebrate(e, el); }, move, undo, newGame, switchSize, get state(){ return {N, cells:cellsFromGrid(), score:game.score, hist:game.hist.length, over:game.over, ready:histReady}; },
   set(cells, score){ finishPending(); gridFromCells(cells); game.score = score||0; game.over = !canMove(); saveGame(); renderAll(false); hud(); }};
 })();
 </script>
